@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cafetería - Bachilleres 10 Aeropuerto</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        bacho: {
+                            light: '#e6f4ea',
+                            DEFAULT: '#006847', // Verde institucional
+                            dark: '#004a33',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Transiciones suaves */
+        .fade-in { animation: fadeIn 0.3s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .hidden-view { display: none !important; }
+        
+        /* Toast notification */
+        #toast {
+            visibility: hidden;
+            min-width: 250px;
+            background-color: #333;
+            color: #fff;
+            text-align: center;
+            border-radius: 8px;
+            padding: 16px;
+            position: fixed;
+            z-index: 100;
+            left: 50%;
+            bottom: 30px;
+            transform: translateX(-50%);
+        }
+        #toast.show {
+            visibility: visible;
+            animation: fadein 0.5s, fadeout 0.5s 2.5s;
+        }
+        @keyframes fadein { from { bottom: 0; opacity: 0; } to { bottom: 30px; opacity: 1; } }
+        @keyframes fadeout { from { bottom: 30px; opacity: 1; } to { bottom: 0; opacity: 0; } }
+        
+        .img-placeholder {
+            width: 100%;
+            height: 150px;
+            object-fit: cover;
+            border-radius: 0.5rem 0.5rem 0 0;
+            background-color: #f3f4f6;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans antialiased">
+
+    <!-- CONTENEDOR PRINCIPAL DE LA APP -->
+    <div id="app-container">
+
+    <!-- Navegación -->
+    <nav class="bg-bacho text-white shadow-lg sticky top-0 z-50">
+        <div class="max-w-6xl mx-auto px-4">
+            <div class="flex justify-between items-center py-4">
+                <div class="flex items-center space-x-3 cursor-pointer" onclick="showView('main-view')">
+                    <i class="fa-solid fa-graduation-cap text-2xl"></i>
+                    <span class="font-bold text-xl tracking-wide">Cafetería Bacho 10</span>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <div class="text-sm hidden sm:block bg-bacho-dark px-3 py-1 rounded-full">
+                        <i class="fa-regular fa-clock mr-1"></i> 7:00-12:00 | 14:00-19:00
+                    </div>
+                    <button onclick="showView('history-view')" class="text-sm font-medium hover:text-green-200 transition bg-bacho-dark px-3 py-1 rounded-full flex items-center">
+                        <i class="fa-solid fa-clock-rotate-left sm:mr-1"></i> <span class="hidden sm:inline">Historial</span>
+                    </button>
+                    <button onclick="toggleCart()" class="relative p-2 hover:bg-bacho-dark rounded-full transition">
+                        <i class="fa-solid fa-cart-shopping text-xl"></i>
+                        <span id="cart-count" class="absolute top-0 right-0 bg-red-500 text-white text-xs font-bold rounded-full h-5 w-5 flex items-center justify-center transform translate-x-1 -translate-y-1">0</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Notificación Toast -->
+    <div id="toast">Mensaje de notificación</div>
+
+    <!-- VISTA PRINCIPAL (MENÚ) -->
+    <div id="main-view" class="fade-in">
+        <!-- Hero Section -->
+        <header class="bg-bacho-light py-10 border-b border-green-200">
+            <div class="max-w-6xl mx-auto px-4 text-center">
+                <h1 class="text-3xl md:text-5xl font-extrabold text-bacho-dark mb-4">¡Ordena sin hacer fila!</h1>
+                <p class="text-lg text-green-800 mb-6">Elige tus platillos, genera tu pre-orden y pasa a recogerla a la hora indicada.</p>
+                
+                <!-- Selector de Horario -->
+                <div class="inline-flex bg-white rounded-lg p-1 shadow-sm border border-gray-200">
+                    <button onclick="setMenuTab('desayuno')" id="tab-desayuno" class="px-6 py-2 rounded-md font-semibold transition-colors bg-bacho text-white">
+                        <i class="fa-solid fa-mug-hot mr-2"></i>Desayunos
+                    </button>
+                    <button onclick="setMenuTab('comida')" id="tab-comida" class="px-6 py-2 rounded-md font-semibold transition-colors text-gray-600 hover:text-bacho">
+                        <i class="fa-solid fa-utensils mr-2"></i>Comidas
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Contenedor del Menú -->
+        <main class="max-w-6xl mx-auto px-4 py-8">
+            <div id="menu-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <!-- Los items del menú se generan por JavaScript -->
+            </div>
+        </main>
+    </div>
+
+    <!-- VISTA DE PRE-ORDEN (CARRITO) -->
+    <div id="cart-view" class="hidden-view fade-in max-w-3xl mx-auto px-4 py-8">
+        <button onclick="showView('main-view')" class="text-bacho hover:text-bacho-dark font-semibold mb-6 flex items-center">
+            <i class="fa-solid fa-arrow-left mr-2"></i> Seguir pidiendo
+        </button>
+
+        <div class="bg-white rounded-xl shadow-md overflow-hidden border border-gray-100">
+            <div class="bg-bacho text-white px-6 py-4">
+                <h2 class="text-2xl font-bold"><i class="fa-solid fa-clipboard-list mr-2"></i> Tu Pre-Orden</h2>
+            </div>
+            
+            <div class="p-6">
+                <div id="cart-items" class="space-y-4 mb-6">
+                    <!-- Items del carrito -->
+                </div>
+                
+                <div class="border-t border-gray-200 pt-4 mb-6 flex justify-between items-center">
+                    <span class="text-xl font-bold text-gray-700">Total:</span>
+                    <span id="cart-total" class="text-2xl font-extrabold text-bacho">$0.00</span>
+                </div>
+
+                <div class="bg-gray-50 p-4 rounded-lg border border-gray-200 mb-6">
+                    <h3 class="font-bold text-gray-700 mb-3">Datos de contacto</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Nombre Completo *</label>
+                            <input type="text" id="customer-name" placeholder="Ej. Juan Pérez" class="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-bacho focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Teléfono (WhatsApp) *</label>
+                            <input type="tel" id="customer-phone" placeholder="55 1234 5678" class="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-bacho focus:outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SECCIÓN DE PAGO -->
+                <div class="bg-gray-50 p-4 rounded-lg border border-gray-200 mb-6">
+                    <h3 class="font-bold text-gray-700 mb-3">Método de Pago</h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+                        <label class="cursor-pointer">
+                            <input type="radio" name="payment-method" value="efectivo" class="peer hidden" checked onchange="togglePaymentForms()">
+                            <div class="p-3 border rounded-lg peer-checked:border-bacho peer-checked:bg-bacho-light text-center transition">
+                                <i class="fa-solid fa-money-bill-wave text-green-600 mb-1"></i><br>
+                                <span class="text-sm font-medium">Efectivo</span>
+                            </div>
+                        </label>
+                        <label class="cursor-pointer">
+                            <input type="radio" name="payment-method" value="transferencia" class="peer hidden" onchange="togglePaymentForms()">
+                            <div class="p-3 border rounded-lg peer-checked:border-bacho peer-checked:bg-bacho-light text-center transition">
+                                <i class="fa-solid fa-mobile-screen text-blue-600 mb-1"></i><br>
+                                <span class="text-sm font-medium">Transferencia</span>
+                            </div>
+                        </label>
+                        <label class="cursor-pointer">
+                            <input type="radio" name="payment-method" value="tarjeta" class="peer hidden" onchange="togglePaymentForms()">
+                            <div class="p-3 border rounded-lg peer-checked:border-bacho peer-checked:bg-bacho-light text-center transition">
+                                <i class="fa-solid fa-credit-card text-gray-700 mb-1"></i><br>
+                                <span class="text-sm font-medium">Tarjeta</span>
+                            </div>
+                        </label>
+                    </div>
+
+                    <!-- Info Transferencia -->
+                    <div id="transfer-info" class="hidden mt-3 p-3 bg-blue-50 border border-blue-100 rounded-lg text-sm text-blue-800">
+                        <i class="fa-solid fa-circle-info mr-1"></i> Realiza la transferencia y <strong>muestra el comprobante en ventanilla</strong> al recoger tu orden.
+                    </div>
+
+                    <!-- Formulario Tarjeta -->
+                    <div id="card-form" class="hidden mt-3 space-y-3 p-4 bg-white border border-gray-200 rounded-lg">
+                        <div>
+                            <label class="block text-xs font-medium text-gray-600 mb-1">Número de Tarjeta *</label>
+                            <input type="text" id="card-number" maxlength="16" placeholder="0000 0000 0000 0000" class="w-full px-3 py-2 rounded-md border border-gray-300 focus:ring-1 focus:ring-bacho focus:outline-none font-mono text-sm">
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-medium text-gray-600 mb-1">Vencimiento (MM/AA) *</label>
+                                <input type="text" id="card-expiry" placeholder="MM/AA" maxlength="5" class="w-full px-3 py-2 rounded-md border border-gray-300 focus:ring-1 focus:ring-bacho focus:outline-none font-mono text-sm text-center">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-gray-600 mb-1">CVV *</label>
+                                <input type="password" id="card-cvv" maxlength="4" placeholder="123" class="w-full px-3 py-2 rounded-md border border-gray-300 focus:ring-1 focus:ring-bacho focus:outline-none font-mono text-sm text-center">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="cart-error" class="hidden text-red-500 text-sm font-medium mb-4 text-center bg-red-50 p-2 rounded">
+                    Por favor completa tu nombre y teléfono para continuar.
+                </div>
+
+                <button onclick="processOrder()" class="w-full bg-bacho hover:bg-bacho-dark text-white font-bold py-3 rounded-lg shadow-lg transition duration-200 flex justify-center items-center">
+                    <i class="fa-solid fa-check-circle mr-2"></i> Confirmar Pedido
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- VISTA DE CONFIRMACIÓN (THANK YOU PAGE) -->
+    <div id="thank-you-view" class="hidden-view fade-in max-w-2xl mx-auto px-4 py-12 text-center">
+        <div class="bg-white rounded-2xl shadow-xl p-8 border-t-8 border-bacho">
+            <div class="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                <i class="fa-solid fa-check text-4xl text-bacho"></i>
+            </div>
+            
+            <h1 class="text-3xl font-extrabold text-gray-800 mb-2">¡Orden Confirmada!</h1>
+            <p class="text-gray-600 mb-6" id="ty-customer-name">Gracias por tu compra, Juan.</p>
+            
+            <div class="bg-bacho-light rounded-xl p-6 mb-8 inline-block w-full text-left">
+                <div class="grid grid-cols-2 gap-4 border-b border-green-200 pb-4 mb-4">
+                    <div>
+                        <p class="text-sm text-green-800 font-semibold uppercase">No. de Orden</p>
+                        <p id="ty-order-number" class="text-2xl font-bold text-bacho-dark">#B10-000</p>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-sm text-green-800 font-semibold uppercase">Pasa a recoger a las:</p>
+                        <p id="ty-pickup-time" class="text-2xl font-bold text-bacho-dark">14:58</p>
+                    </div>
+                </div>
+                
+                <div class="mb-4 pb-4 border-b border-green-200">
+                    <p class="text-sm text-green-800 font-semibold uppercase mb-1">Método de pago:</p>
+                    <p id="ty-payment-method" class="text-lg font-bold text-bacho-dark capitalize">Efectivo</p>
+                    <p id="ty-payment-note" class="text-sm text-gray-600 italic hidden"></p>
+                </div>
+
+                <div>
+                    <p class="text-sm text-green-800 font-semibold uppercase mb-2">Resumen de tu pedido:</p>
+                    <ul id="ty-items-list" class="space-y-2 text-gray-700 font-medium">
+                        <!-- Items ordered -->
+                    </ul>
+                </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-4 justify-center">
+                <button onclick="resetApp()" class="px-6 py-3 bg-bacho hover:bg-bacho-dark text-white font-bold rounded-lg transition shadow-md">
+                    <i class="fa-solid fa-plus mr-2"></i> Solicitar nuevamente
+                </button>
+                <button onclick="cancelOrder()" class="px-6 py-3 bg-white border-2 border-red-500 text-red-500 hover:bg-red-50 font-bold rounded-lg transition shadow-sm">
+                    <i class="fa-solid fa-times mr-2"></i> Cancelar Orden
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- VISTA DE HISTORIAL -->
+    <div id="history-view" class="hidden-view fade-in max-w-4xl mx-auto px-4 py-8">
+        <button onclick="showView('main-view')" class="text-bacho hover:text-bacho-dark font-semibold mb-6 flex items-center">
+            <i class="fa-solid fa-arrow-left mr-2"></i> Volver al menú
+        </button>
+        <div class="bg-white rounded-xl shadow-md overflow-hidden border border-gray-100 p-6">
+            <h2 class="text-2xl font-bold text-bacho-dark mb-6 border-b pb-3"><i class="fa-solid fa-clock-rotate-left mr-2"></i> Mis Pedidos</h2>
+            <div id="history-container" class="space-y-4">
+                <!-- Pedidos generados por JS -->
+            </div>
+        </div>
+    </div>
+
+    </div> <!-- FIN DE APP-CONTAINER -->
+
+    <!-- Lógica de la aplicación -->
+    <script>
+        const supabaseUrl = 'https://sbpyvmvdgpaztzqipswa.supabase.co';
+        const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNicHl2bXZkZ3BhenR6cWlwc3dhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEwMjk3MDcsImV4cCI6MjA5NjYwNTcwN30.Iaggp7Ga3mPJpHNV_zVqx2wYy84UdBgJQQdhxIUcv3U';
+        const supabaseClient = supabase.createClient(supabaseUrl, supabaseKey);
+
+        // Datos del Menú Fijo Actualizado con imágenes generativas por IA
+        const menuData = [
+            // DESAYUNOS (10 Opciones)
+            { id: 1, name: "Chilaquiles Verdes con Pollo", price: 45, type: "desayuno", category: "Plato Fuerte", icon: "fa-bowl-food", image: "https://mmmole.com/wp-content/uploads/2021/10/sopa-de-fideo-5-1.jpg" },
+            { id: 2, name: "Molletes Clásicos c/ Pico de Gallo", price: 35, type: "desayuno", category: "Plato Fuerte", icon: "fa-bread-slice", image: "https://tropicalcheese.com/wp-content/uploads/2019/03/molletes.jpg" },
+            { id: 3, name: "Torta de Tamal Verde (Guajolota)", price: 25, type: "desayuno", category: "Plato Fuerte", icon: "fa-burger", image: "https://i.blogs.es/3ee611/torta-de-tamal/840_560.jpg" },
+            { id: 17, name: "Huevos a la Mexicana c/ Frijoles", price: 40, type: "desayuno", category: "Plato Fuerte", icon: "fa-egg", image: "https://mexicanfoodjournal.com/wp-content/uploads/2015/07/Huevo-a-la-Mexicana.jpg" },
+            { id: 18, name: "Sándwich de Jamón y Queso", price: 30, type: "desayuno", category: "Plato Fuerte", icon: "fa-bread-slice", image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRKuWI7NgJ2VRPK69fIAAE9cxLqI9JfJPNAgQ&s" },
+            { id: 4, name: "Café de Olla", price: 15, type: "desayuno", category: "Bebida", icon: "fa-mug-hot", image: "https://cafesmyway.com/wp-content/uploads/2025/11/cafe-de-olla.webp" },
+            { id: 5, name: "Jugo de Naranja Natural", price: 20, type: "desayuno", category: "Bebida", icon: "fa-glass-water", image: "https://cdn.milenio.com/uploads/media/2021/08/08/razon-debes-beber-jugo-naranja.jpg" },
+            { id: 19, name: "Licuado de Plátano c/ Avena", price: 25, type: "desayuno", category: "Bebida", icon: "fa-blender", image: "https://www.infobae.com/new-resizer/xYYduFqpNHZ2zkGVHrBzqYj4s7Q=/arc-anglerfish-arc2-prod-infobae/public/KYHGYSD4GVEGJPT6HVG4BO67JQ.jpg" },
+            { id: 6, name: "Pan Dulce (Concha)", price: 12, type: "desayuno", category: "Postre", icon: "fa-cookie", image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ5zi6vwhhy8Imbxl0tFkQn4s0w3irbJJmtpA&s" },
+            { id: 7, name: "Gelatina de Mosaico", price: 15, type: "desayuno", category: "Postre", icon: "fa-cubes-stacked", image: "https://img-global.cpcdn.com/recipes/a7a154139120a46d/1200x630cq80/photo.jpg" },
+
+            // COMIDAS (10 Opciones)
+            { id: 8, name: "Sopa de Pasta (Fideo)", price: 20, type: "comida", category: "Entrada", icon: "fa-bowl-rice", image: "https://www.unileverfoodsolutions.com.mx/dam/global-ufs/mcos/NOLA/calcmenu/recipes/MX-recipes/sopa-de-fideo-con-vegetales/sopadefideo1260x700.jpg" },
+            { id: 9, name: "Consomé de Pollo c/ Arroz", price: 25, type: "comida", category: "Entrada", icon: "fa-spoon", image: "https://i.blogs.es/4d59b8/como-hacer-consome-de-pollo-con-garbanzos-receta-tradicional-de-la-abuela/840_560.jpg" },
+            { id: 10, name: "Pechuga Empanizada c/ Ensalada", price: 55, type: "comida", category: "Plato Fuerte", icon: "fa-drumstick-bite", image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRvMn7CqvCXulZ6jSWfVRaitnrw18G1yiKJKQ&s" },
+            { id: 11, name: "Tacos Dorados de Pollo (4pz)", price: 45, type: "comida", category: "Plato Fuerte", icon: "fa-hotdog", image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQKcrO-OhnlH2kjUgl1i9gC3dO12AsganMyaA&s" },
+            { id: 12, name: "Enchiladas Rojas c/ Queso", price: 50, type: "comida", category: "Plato Fuerte", icon: "fa-plate-wheat", image: "https://familiakitchen.com/wp-content/uploads/2023/09/iStock-1037098226-red-enchiladas-cheese-onion-v2.jpg" },
+            { id: 20, name: "Torta de Milanesa", price: 40, type: "comida", category: "Plato Fuerte", icon: "fa-burger", image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSkC_dWKFuwbyrQoyyXJ6InUrUHQNwcgDv1sA&s" },
+            { id: 13, name: "Agua del Día (1 Lt)", price: 15, type: "comida", category: "Bebida", icon: "fa-glass-water", image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQdqmE1eakSUFxpFpSiB_805UeJxOzci5AFqw&s" },
+            { id: 14, name: "Refresco de Cola (600ml)", price: 20, type: "comida", category: "Bebida", icon: "fa-bottle-water", image: "https://farmaciacoyoacan.com/cdn/shop/files/Screenshot_165_50cc4977-0b89-4ddd-905a-d99716aa6354.jpg?v=1769560229" },
+            { id: 15, name: "Arroz con Leche Clásico", price: 18, type: "comida", category: "Postre", icon: "fa-bowl-rice", image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRi7iJEnm9VUbuCfFYgS2-I7ltZSpV_Op_D-Q&s" },
+            { id: 16, name: "Flan Napolitano Casero", price: 22, type: "comida", category: "Postre", icon: "fa-cake-candles", image: "https://peopleenespanol.com/thmb/krQgu7WeIQluTRz1dWUSjdQGuoY=/1500x0/filters:no_upscale():max_bytes(150000):strip_icc()/flan-napolitano-f-cil.jpg-2000-d610f2654d4b41afa68a007502f45fa4.jpg" }
+        ];
+
+        // Estado de la aplicación
+        let currentTab = 'desayuno';
+        let cart = [];
+        let currentOrder = null;
+        let orderHistory = []; // Nuevo estado para el historial
+
+        // Inicialización
+        document.addEventListener('DOMContentLoaded', () => {
+            renderMenu();
+        });
+
+        // Mostrar notificaciones Toast
+        function showToast(message) {
+            const toast = document.getElementById("toast");
+            toast.innerText = message;
+            toast.className = "show";
+            setTimeout(() => { toast.className = toast.className.replace("show", ""); }, 3000);
+        }
+
+        // Lógica de Login eliminada
+
+        // Navegación entre vistas
+        function showView(viewId) {
+            document.getElementById('main-view').classList.add('hidden-view');
+            document.getElementById('cart-view').classList.add('hidden-view');
+            document.getElementById('thank-you-view').classList.add('hidden-view');
+            document.getElementById('history-view').classList.add('hidden-view');
+            
+            if (viewId === 'history-view') {
+                renderHistory();
+            }
+
+            document.getElementById(viewId).classList.remove('hidden-view');
+            window.scrollTo(0,0);
+        }
+
+        function toggleCart() {
+            if (document.getElementById('cart-view').classList.contains('hidden-view')) {
+                updateCartUI();
+                showView('cart-view');
+            } else {
+                showView('main-view');
+            }
+        }
+
+        // Renderizado del menú
+        function setMenuTab(tab) {
+            currentTab = tab;
+            
+            const btnDesayuno = document.getElementById('tab-desayuno');
+            const btnComida = document.getElementById('tab-comida');
+
+            if(tab === 'desayuno') {
+                btnDesayuno.className = "px-6 py-2 rounded-md font-semibold transition-colors bg-bacho text-white";
+                btnComida.className = "px-6 py-2 rounded-md font-semibold transition-colors text-gray-600 hover:text-bacho";
+            } else {
+                btnComida.className = "px-6 py-2 rounded-md font-semibold transition-colors bg-bacho text-white";
+                btnDesayuno.className = "px-6 py-2 rounded-md font-semibold transition-colors text-gray-600 hover:text-bacho";
+            }
+
+            renderMenu();
+        }
+
+        function renderMenu() {
+            const container = document.getElementById('menu-container');
+            container.innerHTML = '';
+
+            const filteredMenu = menuData.filter(item => item.type === currentTab);
+            
+            // Agrupar por categoría
+            const categories = [...new Set(filteredMenu.map(item => item.category))];
+
+            categories.forEach(category => {
+                // Título de categoría
+                const catTitle = document.createElement('h3');
+                catTitle.className = "col-span-full text-xl font-bold text-bacho-dark mt-6 mb-2 border-b-2 border-green-200 pb-2";
+                catTitle.innerText = category;
+                container.appendChild(catTitle);
+
+                // Items
+                filteredMenu.filter(item => item.category === category).forEach(item => {
+                    const card = document.createElement('div');
+                    card.className = "bg-white rounded-xl shadow-sm hover:shadow-md transition-shadow border border-gray-100 flex flex-col justify-between overflow-hidden";
+                    card.innerHTML = `
+                        <div>
+                            <img src="${item.image}" alt="${item.name}" class="img-placeholder" onerror="this.src='https://via.placeholder.com/500x300?text=Bachilleres+10'">
+                            <div class="p-4">
+                                <h4 class="font-bold text-gray-800 text-lg leading-tight mb-1">${item.name}</h4>
+                                <p class="text-bacho font-extrabold text-lg mb-2">$${item.price.toFixed(2)}</p>
+                            </div>
+                        </div>
+                        <div class="p-4 pt-0">
+                            <button onclick="addToCart(${item.id})" class="w-full bg-gray-100 hover:bg-bacho hover:text-white text-gray-800 font-semibold py-2 px-4 rounded transition-colors duration-200 flex items-center justify-center">
+                                <i class="fa-solid fa-plus mr-2"></i> Agregar
+                            </button>
+                        </div>
+                    `;
+                    container.appendChild(card);
+                });
+            });
+        }
+
+        // Lógica del Carrito
+        function addToCart(itemId) {
+            const item = menuData.find(i => i.id === itemId);
+            
+            // Validar que no se mezclen desayunos y comidas en la misma pre-orden
+            if (cart.length > 0 && cart[0].type !== item.type) {
+                cart = []; // Vaciar el carrito si es de otro turno
+                alert("Por los horarios de recolección, no puedes mezclar desayunos y comidas en la misma orden. Se ha iniciado un nuevo carrito para este horario.");
+            }
+
+            cart.push({...item, cartId: Date.now() + Math.random()}); // Unique ID para eliminar
+            updateCartBadge();
+            showToast(`Se agregó: ${item.name}`);
+        }
+
+        function removeFromCart(cartId) {
+            cart = cart.filter(item => item.cartId !== cartId);
+            updateCartBadge();
+            updateCartUI();
+        }
+
+        function updateCartBadge() {
+            document.getElementById('cart-count').innerText = cart.length;
+        }
+
+        function updateCartUI() {
+            const container = document.getElementById('cart-items');
+            const totalEl = document.getElementById('cart-total');
+            container.innerHTML = '';
+            
+            if (cart.length === 0) {
+                container.innerHTML = '<p class="text-gray-500 text-center py-6 italic">Tu carrito está vacío. ¡Agrega unos ricos platillos!</p>';
+                totalEl.innerText = '$0.00';
+                return;
+            }
+
+            let total = 0;
+            cart.forEach(item => {
+                total += item.price;
+                const div = document.createElement('div');
+                div.className = "flex justify-between items-center py-3 border-b border-gray-100";
+                div.innerHTML = `
+                    <div class="flex items-center">
+                        <img src="${item.image}" alt="${item.name}" class="w-12 h-12 object-cover rounded-md mr-3 border border-gray-200 shadow-sm" onerror="this.src='https://via.placeholder.com/50x50?text=Bacho'">
+                        <div>
+                            <p class="font-semibold text-gray-800">${item.name}</p>
+                            <p class="text-sm text-gray-500">${item.category}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center space-x-4">
+                        <span class="font-bold text-bacho-dark">$${item.price.toFixed(2)}</span>
+                        <button onclick="removeFromCart(${item.cartId})" class="text-red-400 hover:text-red-600 p-1">
+                            <i class="fa-solid fa-trash"></i>
+                        </button>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+
+            totalEl.innerText = `$${total.toFixed(2)}`;
+        }
+
+        // Checkout y lógica de tiempo
+        function calculatePickupTime() {
+            const now = new Date();
+            // Sumamos 13 minutos simulando el tiempo de preparación
+            now.setMinutes(now.getMinutes() + 13);
+            
+            let hours = now.getHours();
+            let minutes = now.getMinutes();
+
+            // Validar horarios de apertura: 7 a 12 y 14 a 19
+            // Si cae entre 12:00 y 13:59, se manda a las 14:00
+            if (hours >= 12 && hours < 14) {
+                hours = 14;
+                minutes = 0;
+            } 
+            // Si cae después de las 19:00 o antes de las 7:00, se manda a las 7:00 am del día sig.
+            else if (hours >= 19 || hours < 7) {
+                hours = 7;
+                minutes = 0;
+            }
+
+            // Formatear a HH:MM
+            const hh = hours.toString().padStart(2, '0');
+            const mm = minutes.toString().padStart(2, '0');
+            return `${hh}:${mm}`;
+        }
+
+        // Lógica para mostrar/ocultar info de pago
+        function togglePaymentForms() {
+            const method = document.querySelector('input[name="payment-method"]:checked').value;
+            const transferInfo = document.getElementById('transfer-info');
+            const cardForm = document.getElementById('card-form');
+
+            transferInfo.classList.add('hidden');
+            cardForm.classList.add('hidden');
+
+            if (method === 'transferencia') {
+                transferInfo.classList.remove('hidden');
+            } else if (method === 'tarjeta') {
+                cardForm.classList.remove('hidden');
+            }
+        }
+
+        // Simulación de validación de tarjeta
+        function validateCard() {
+            const number = document.getElementById('card-number').value.replace(/\s+/g, '');
+            const expiry = document.getElementById('card-expiry').value;
+            const cvv = document.getElementById('card-cvv').value;
+
+            if (number.length < 16 || isNaN(number)) {
+                return "El número de tarjeta debe tener 16 dígitos válidos.";
+            }
+
+            if (!cvv || isNaN(cvv) || cvv.length < 3) {
+                 return "CVV inválido.";
+            }
+
+            // Validar formato de fecha MM/AA
+            if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(expiry)) {
+                return "Formato de fecha inválido. Usa MM/AA.";
+            }
+
+            // Validar que no esté vencida
+            const [month, year] = expiry.split('/');
+            const now = new Date();
+            const currentMonth = now.getMonth() + 1; // 1-12
+            const currentYear = parseInt(now.getFullYear().toString().slice(2)); // Últimos 2 dígitos
+
+            const expMonth = parseInt(month);
+            const expYear = parseInt(year);
+
+            if (expYear < currentYear || (expYear === currentYear && expMonth < currentMonth)) {
+                return "La tarjeta ingresada está vencida.";
+            }
+
+            return null; // Nulo significa sin errores
+        }
+
+        async function processOrder() {
+            const name = document.getElementById('customer-name').value.trim();
+            const phone = document.getElementById('customer-phone').value.trim();
+            const paymentMethod = document.querySelector('input[name="payment-method"]:checked').value;
+            const errorEl = document.getElementById('cart-error');
+
+            if (cart.length === 0) {
+                errorEl.innerText = "Agrega al menos un platillo para ordenar.";
+                errorEl.classList.remove('hidden');
+                return;
+            }
+
+            if (!name || !phone) {
+                errorEl.innerText = "Por favor completa tu nombre y teléfono para continuar.";
+                errorEl.classList.remove('hidden');
+                return;
+            }
+
+            // Validar tarjeta si está seleccionada
+            if (paymentMethod === 'tarjeta') {
+                const cardError = validateCard();
+                if (cardError) {
+                    errorEl.innerText = cardError;
+                    errorEl.classList.remove('hidden');
+                    return;
+                }
+            }
+
+            errorEl.classList.add('hidden');
+
+            // Mostrar estado de carga
+            const btn = document.querySelector('button[onclick="processOrder()"]');
+            const originalBtnHtml = btn.innerHTML;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i> Procesando...';
+            btn.disabled = true;
+
+            // Generar orden
+            const orderNumber = "B10-" + Math.floor(1000 + Math.random() * 9000);
+            const pickupTime = calculatePickupTime();
+
+            currentOrder = {
+                orderNumber,
+                pickupTime,
+                name,
+                phone,
+                paymentMethod,
+                items: [...cart],
+                date: new Date().toLocaleDateString('es-MX', { hour: '2-digit', minute: '2-digit' })
+            };
+
+            // Guardar en Supabase (tabla 'pedidos')
+            try {
+                const { error } = await supabaseClient.from('pedidos').insert([
+                    {
+                        order_number: currentOrder.orderNumber,
+                        customer_name: currentOrder.name,
+                        customer_phone: currentOrder.phone,
+                        payment_method: currentOrder.paymentMethod,
+                        pickup_time: currentOrder.pickupTime,
+                        items: currentOrder.items,
+                        total: currentOrder.items.reduce((sum, item) => sum + item.price, 0)
+                    }
+                ]);
+
+                if (error) {
+                    console.error('Error al guardar en Supabase:', error);
+                    alert('Atención: Hubo un problema al conectar con Supabase (verifica que creaste la tabla "pedidos").');
+                } else {
+                    console.log('Pedido guardado exitosamente en Supabase.');
+                }
+            } catch (err) {
+                console.error('Excepción al guardar pedido:', err);
+            }
+
+            // Restaurar botón
+            btn.innerHTML = originalBtnHtml;
+            btn.disabled = false;
+
+            // Guardar en el historial
+            orderHistory.unshift({...currentOrder}); // Agregar al inicio del arreglo
+
+            // Mostrar Thank You Page
+            renderThankYouPage();
+        }
+
+        function renderThankYouPage() {
+            document.getElementById('ty-customer-name').innerText = `Gracias por tu compra, ${currentOrder.name}.`;
+            document.getElementById('ty-order-number').innerText = currentOrder.orderNumber;
+            document.getElementById('ty-pickup-time').innerText = currentOrder.pickupTime;
+            
+            // Mostrar método de pago
+            document.getElementById('ty-payment-method').innerText = currentOrder.paymentMethod;
+            const noteEl = document.getElementById('ty-payment-note');
+            noteEl.classList.add('hidden');
+            
+            if(currentOrder.paymentMethod === 'transferencia'){
+                noteEl.innerText = "*Recuerda mostrar tu comprobante en ventanilla.";
+                noteEl.classList.remove('hidden');
+            } else if(currentOrder.paymentMethod === 'tarjeta'){
+                noteEl.innerText = "*Pago procesado con éxito.";
+                noteEl.classList.remove('hidden');
+            }
+
+            const listContainer = document.getElementById('ty-items-list');
+            listContainer.innerHTML = '';
+            
+            currentOrder.items.forEach(item => {
+                const li = document.createElement('li');
+                li.className = "flex justify-between border-b border-gray-100 border-dashed py-1";
+                li.innerHTML = `<span>1x ${item.name}</span> <span class="font-semibold">$${item.price.toFixed(2)}</span>`;
+                listContainer.appendChild(li);
+            });
+
+            showView('thank-you-view');
+        }
+
+        // Reinicio y Cancelación
+        function resetApp() {
+            cart = [];
+            currentOrder = null;
+            document.getElementById('customer-name').value = '';
+            document.getElementById('customer-phone').value = '';
+            
+            // Reset pago
+            document.querySelector('input[value="efectivo"]').checked = true;
+            togglePaymentForms();
+            document.getElementById('card-number').value = '';
+            document.getElementById('card-expiry').value = '';
+            document.getElementById('card-cvv').value = '';
+
+            updateCartBadge();
+            showView('main-view');
+        }
+
+        function cancelOrder() {
+            showToast("Tu orden ha sido cancelada.");
+            resetApp();
+        }
+
+        // Lógica del Historial
+        function renderHistory() {
+            const container = document.getElementById('history-container');
+            container.innerHTML = '';
+
+            if (orderHistory.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-10">
+                        <i class="fa-solid fa-receipt text-5xl text-gray-300 mb-4"></i>
+                        <p class="text-gray-500 italic">Aún no tienes pedidos registrados.</p>
+                    </div>`;
+                return;
+            }
+
+            orderHistory.forEach(order => {
+                let total = order.items.reduce((sum, item) => sum + item.price, 0);
+                
+                let itemsHtml = order.items.map(item => `<span class="text-xs bg-bacho-light text-bacho-dark px-2 py-1 rounded border border-green-200 inline-block">${item.name}</span>`).join(' ');
+
+                const div = document.createElement('div');
+                div.className = "border border-gray-200 rounded-lg p-4 bg-gray-50 hover:bg-white transition-colors shadow-sm";
+                div.innerHTML = `
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-3 gap-2">
+                        <div>
+                            <span class="font-bold text-bacho-dark text-lg">${order.orderNumber}</span>
+                            <span class="text-xs text-gray-500 ml-2"><i class="fa-regular fa-calendar mr-1"></i> ${order.date}</span>
+                        </div>
+                        <span class="font-bold text-gray-800 text-lg">$${total.toFixed(2)}</span>
+                    </div>
+                    <div class="flex flex-wrap gap-2 mb-3">
+                        ${itemsHtml}
+                    </div>
+                    <div class="flex justify-between items-center text-sm border-t border-gray-200 pt-3 mt-2">
+                        <span class="text-gray-600 font-medium capitalize"><i class="fa-solid fa-credit-card mr-1 text-gray-400"></i> ${order.paymentMethod}</span>
+                        <span class="text-green-700 font-bold bg-green-100 px-3 py-1 rounded-full"><i class="fa-regular fa-clock mr-1"></i> Recoger a las ${order.pickupTime}</span>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+        }
+    </script>
+</body>
+</html>
